@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>NEXTEL • SECURE PTT</title>
+    <meta name="theme-color" content="#111111">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NextelPTT">
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <!-- Apple touch icon via inline SVG data URI -->
+    <link rel="apple-touch-icon" href="icon.svg">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        * { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+        body { overscroll-behavior: none; }
+
+        .nextel-ptt {
+            width: 220px;
+            height: 220px;
+            border-radius: 9999px;
+            background: radial-gradient(circle at 38% 35%, #ffe566, #ffcc00 45%, #e6b800);
+            border: 12px solid #111;
+            box-shadow:
+                0 12px 36px rgba(0,0,0,0.7),
+                inset 0 6px 18px rgba(255,255,255,0.45),
+                inset 0 -4px 10px rgba(0,0,0,0.2);
+            transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.06s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: #111;
+            font-weight: 800;
+            user-select: none;
+            cursor: pointer;
+            -webkit-user-select: none;
+        }
+
+        .nextel-ptt.active,
+        .nextel-ptt:active {
+            transform: scale(0.91);
+            background: radial-gradient(circle at 38% 35%, #e6a800, #cc9900 45%, #b37700);
+            box-shadow:
+                0 4px 14px rgba(0,0,0,0.6),
+                inset 0 3px 8px rgba(255,255,255,0.2),
+                inset 0 -2px 6px rgba(0,0,0,0.3);
+        }
+
+        .nextel-ptt.transmitting {
+            border-color: #ffaa00;
+            animation: ptt-pulse 0.8s ease-in-out infinite alternate;
+        }
+
+        @keyframes ptt-pulse {
+            from { box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 0 0 rgba(255,204,0,0); }
+            to   { box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 0 18px rgba(255,204,0,0.18); }
+        }
+
+        /* FIX: talker-box usa display:flex mas hidden remove o display — usar visibility em vez de hidden */
+        .talker-box-hidden { display: none; }
+        .talker-box-visible { display: flex; }
+
+        .channel-btn {
+            padding: 12px 16px;
+            background: #222;
+            border-radius: 12px;
+            font-weight: 700;
+            text-align: left;
+            border: 1px solid transparent;
+            transition: background 0.15s, border-color 0.15s;
+            color: #ccc;
+            cursor: pointer;
+        }
+        .channel-btn:hover { background: #2a2a2a; }
+        .channel-btn.active {
+            border-color: #ffcc00;
+            color: #ffcc00;
+        }
+
+        .signal-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            animation: blink 1.8s ease-in-out infinite;
+        }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    </style>
+</head>
+<body class="bg-[#111111] text-white min-h-screen">
+
+    <!-- HEADER -->
+    <div class="bg-[#1a1a1a] border-b border-[#2a2a2a] py-4">
+        <div class="max-w-md mx-auto px-4 flex items-center justify-between">
+            <div class="flex items-center gap-x-3">
+                <div class="w-10 h-10 bg-[#ffcc00] rounded-lg flex items-center justify-center shadow-lg">
+                    <i class="fa-solid fa-walkie-talkie text-[#111] text-xl"></i>
+                </div>
+                <div>
+                    <div class="font-black text-2xl tracking-[3px] leading-none">NEXTEL</div>
+                    <div class="text-[#ffcc00] text-[10px] font-bold tracking-[4px] mt-0.5">SECURE PTT</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-x-2">
+                <div class="signal-dot"></div>
+                <span class="text-xs text-emerald-400 font-bold">ONLINE</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-md mx-auto px-4 pt-5 pb-8">
+
+        <!-- Canal Display -->
+        <div class="bg-[#1a1a1a] rounded-2xl p-4 mb-5 border border-[#2a2a2a]">
+            <div class="flex justify-between items-center">
+                <div>
+                    <div class="text-[#555] text-[10px] tracking-[3px] font-bold mb-1">CANAL ATUAL</div>
+                    <div id="channel-name" class="text-3xl font-black text-[#ffcc00] tracking-wider">ALPHA-1</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-[#555] mb-1 tracking-widest">OPERADORES</div>
+                    <div class="text-2xl font-black text-white">12</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quem está falando — FIX: sem conflito hidden+flex -->
+        <div id="talker-box" class="talker-box-hidden mb-5 bg-[#1f1f1f] border border-[#333] rounded-2xl px-5 py-3 items-center gap-x-3">
+            <div class="w-2.5 h-2.5 bg-[#ffcc00] rounded-full animate-pulse flex-shrink-0"></div>
+            <div class="flex-1">
+                <div id="talker-name" class="font-black text-[#ffcc00] tracking-wider"></div>
+                <div class="text-[10px] text-[#555] tracking-widest font-bold">ESTÁ FALANDO AGORA</div>
+            </div>
+            <i class="fa-solid fa-signal-stream text-[#ffcc00] text-lg"></i>
+        </div>
+
+        <!-- BOTÃO PTT -->
+        <div class="flex justify-center my-8">
+            <div id="ptt-button" class="nextel-ptt" role="button" aria-label="Push to Talk - segure para falar">
+                <i class="fa-solid fa-microphone text-5xl mb-2"></i>
+                <div class="text-2xl font-black tracking-[3px]">PTT</div>
+                <div class="text-[10px] font-bold text-[#444] tracking-wider mt-0.5">SEGURE PARA FALAR</div>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <div class="text-center mb-8">
+            <div id="status-text" class="text-xs font-bold text-[#555] tracking-[2px]">
+                PRONTO • PRESSIONE O BOTÃO AMARELO
+            </div>
+        </div>
+
+        <!-- Seletor de Canais -->
+        <div class="bg-[#1a1a1a] rounded-2xl p-4 border border-[#2a2a2a]">
+            <div class="text-[10px] text-[#444] mb-3 font-bold tracking-[3px]">SELECIONAR CANAL</div>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+                <button onclick="changeChannel('ALPHA-1')" class="channel-btn active" data-ch="ALPHA-1">
+                    <div class="text-[9px] text-[#555] tracking-widest mb-0.5">CH 01</div>
+                    ALPHA-1
+                </button>
+                <button onclick="changeChannel('BRAVO-2')" class="channel-btn" data-ch="BRAVO-2">
+                    <div class="text-[9px] text-[#555] tracking-widest mb-0.5">CH 02</div>
+                    BRAVO-2
+                </button>
+                <button onclick="changeChannel('COMANDO')" class="channel-btn" data-ch="COMANDO">
+                    <div class="text-[9px] text-[#555] tracking-widest mb-0.5">CH 03</div>
+                    COMANDO
+                </button>
+                <button onclick="changeChannel('EXEC-01')" class="channel-btn" data-ch="EXEC-01">
+                    <div class="text-[9px] text-[#555] tracking-widest mb-0.5">CH 04</div>
+                    EXEC-01
+                </button>
+            </div>
+        </div>
+
+        <!-- Dica de teclado -->
+        <div class="text-center mt-4">
+            <span class="text-[10px] text-[#333] tracking-widest">ATALHO: BARRA DE ESPAÇO</span>
+        </div>
+
+    </div>
+
+    <script>
+        // ==================== NEXTEL SECURE PTT ====================
+        let isTransmitting = false;
+        let currentChannel = 'ALPHA-1';
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let audioContext = null;
+        let pttTouchId = null;
+
+        // ==================== CHIRP NEXTEL ====================
+        function playChirp(type = 'start') {
+            try {
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                // Resume se suspenso (política autoplay mobile)
+                if (audioContext.state === 'suspended') audioContext.resume();
+
+                const osc  = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                const filt = audioContext.createBiquadFilter();
+
+                osc.type = 'sawtooth';
+                filt.type = 'lowpass';
+                filt.frequency.value = 1600;
+
+                const t = audioContext.currentTime;
+
+                if (type === 'start') {
+                    osc.frequency.setValueAtTime(1150, t);
+                    osc.frequency.linearRampToValueAtTime(620, t + 0.18);
+                    gain.gain.setValueAtTime(0.65, t);
+                    gain.gain.linearRampToValueAtTime(0.001, t + 0.22);
+                } else {
+                    osc.frequency.setValueAtTime(820, t);
+                    osc.frequency.linearRampToValueAtTime(1350, t + 0.15);
+                    gain.gain.setValueAtTime(0.55, t);
+                    gain.gain.linearRampToValueAtTime(0.001, t + 0.2);
+                }
+
+                osc.connect(filt); filt.connect(gain); gain.connect(audioContext.destination);
+                osc.start(t); osc.stop(t + 0.3);
+            } catch (e) {
+                console.warn('Chirp indisponível:', e);
+            }
+        }
+
+        // ==================== PTT ====================
+        const btn    = document.getElementById('ptt-button');
+        const status = document.getElementById('status-text');
+
+        async function pressPTT() {
+            if (isTransmitting) return;
+
+            playChirp('start');
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const url  = URL.createObjectURL(blob);
+                    console.log('[PTT] Mensagem gravada:', url, '— tamanho:', blob.size, 'bytes');
+                    setTimeout(() => playChirp('end'), 80);
+                    stream.getTracks().forEach(t => t.stop());
+                };
+
+                mediaRecorder.start(100); // timeslice = chunks a cada 100ms
+                isTransmitting = true;
+
+                btn.classList.add('transmitting', 'active');
+                status.innerHTML = '<span class="text-[#ffcc00] tracking-[2px]">● TRANSMITINDO...</span>';
+                showTalker('VOCÊ');
+
+            } catch (err) {
+                const msg = err.name === 'NotAllowedError'
+                    ? 'Permissão de microfone negada. Permita nas configurações do navegador.'
+                    : 'Erro ao acessar o microfone.';
+                status.innerHTML = `<span class="text-red-400">${msg}</span>`;
+                console.error('[PTT] Erro:', err);
+            }
+        }
+
+        function releasePTT() {
+            if (!isTransmitting || !mediaRecorder) return;
+
+            mediaRecorder.stop();
+            isTransmitting = false;
+            pttTouchId = null;
+
+            btn.classList.remove('transmitting', 'active');
+            status.innerHTML = '<span class="tracking-[2px]">PRONTO • PRESSIONE O BOTÃO AMARELO</span>';
+
+            setTimeout(() => setTalkerVisible(false), 700);
+        }
+
+        // Eventos touch (com controle de touchId para evitar duplo disparo)
+        btn.addEventListener('touchstart', e => {
+            e.preventDefault();
+            if (pttTouchId !== null) return;
+            pttTouchId = e.changedTouches[0].identifier;
+            pressPTT();
+        }, { passive: false });
+
+        btn.addEventListener('touchend', e => {
+            e.preventDefault();
+            const ended = Array.from(e.changedTouches).find(t => t.identifier === pttTouchId);
+            if (ended) releasePTT();
+        }, { passive: false });
+
+        btn.addEventListener('touchcancel', e => { releasePTT(); }, { passive: true });
+
+        // Eventos mouse (desktop)
+        btn.addEventListener('mousedown', pressPTT);
+        window.addEventListener('mouseup',  releasePTT);
+
+        // ==================== TALKER BOX ====================
+        function setTalkerVisible(visible) {
+            const box = document.getElementById('talker-box');
+            box.className = visible ? 'talker-box-visible mb-5 bg-[#1f1f1f] border border-[#333] rounded-2xl px-5 py-3 items-center gap-x-3'
+                                    : 'talker-box-hidden';
+        }
+
+        function showTalker(name) {
+            document.getElementById('talker-name').innerText = name;
+            setTalkerVisible(true);
+        }
+
+        // ==================== CANAL ====================
+        function changeChannel(name) {
+            currentChannel = name;
+            document.getElementById('channel-name').innerText = name;
+            document.querySelectorAll('.channel-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.ch === name);
+            });
+        }
+
+        // ==================== TECLADO ====================
+        document.addEventListener('keydown', e => {
+            if (e.code === 'Space' && e.target === document.body) {
+                e.preventDefault();
+                pressPTT();
+            }
+        });
+        document.addEventListener('keyup', e => {
+            if (e.code === 'Space') releasePTT();
+        });
+
+        // ==================== SERVICE WORKER ====================
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then(r => console.log('[SW] Registrado:', r.scope))
+                    .catch(e => console.warn('[SW] Falhou:', e));
+            });
+        }
+
+        console.log('%c[NEXTEL PWA] Pronto. Simples. Potente. Com alma de Nextel.', 'color:#ffcc00;font-weight:bold');
+    </script>
+</body>
+</html>
